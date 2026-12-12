@@ -104,7 +104,7 @@ zomato-microservices/
 
 ## 3. Prerequisites
 
-- **Node.js 18+** (check with `node --version`)
+- **Node.js 22.x** (check with `node --version`)
 - **MongoDB** running on `localhost:27017`
 - **PostgreSQL** running locally
 - **RabbitMQ** (local or a free CloudAMQP instance)
@@ -142,9 +142,12 @@ Then edit each `.env`:
 |---|---|---|
 | `PORT` | all | Port the service listens on |
 | `DB_*` | user-order-service | PostgreSQL connection |
+| `DATABASE_URL` | user-order-service | Optional hosted PostgreSQL URL (takes priority over `DB_*`) |
+| `DB_SSL` | user-order-service | Optional SSL override: `true` or `false` |
 | `MONGO_URI` | restaurant + delivery | MongoDB database name |
 | `JWT_SECRET` | user-order + delivery | Secret used to sign tokens |
 | `RESTAURANT_SERVICE_URL` | user-order-service | `http://localhost:5002` |
+| `INTERNAL_API_KEY` | user-order + restaurant | Same secret on both services; protects the internal order-validation route |
 | `RABBITMQ_URL` | all except gateway | AMQP connection string |
 | `USER_ORDER_SERVICE_URL` | api-gateway | `http://localhost:5001` |
 | `RESTAURANT_SERVICE_URL` | api-gateway | `http://localhost:5002` |
@@ -320,94 +323,41 @@ partners cannot accept the same order: the second one gets `409 Conflict`.
 
 ---
 
-## 9. End-to-end walkthrough (PowerShell)
+## 9. End-to-end smoke test (PowerShell)
 
-Make sure all four services are running. Then run these commands one block at
-a time. Values you need later are stored in variables.
+Make sure all four services are running, then run the bundled smoke test from
+the project root:
 
 ```powershell
-$gateway = "http://localhost:4000"
-
-# 1) Register a customer
-curl.exe -s -X POST "$gateway/api/auth/register" `
-  -H "Content-Type: application/json" `
-  -d '{"name":"Kishan","email":"kishan@example.com","password":"secret123"}'
-
-# 2) Log in as the customer and save the token
-$customer = curl.exe -s -X POST "$gateway/api/auth/login" `
-  -H "Content-Type: application/json" `
-  -d '{"email":"kishan@example.com","password":"secret123"}' | ConvertFrom-Json
-$customerToken = $customer.token
-
-# 3) Create a restaurant
-$restaurant = curl.exe -s -X POST "$gateway/api/restaurants" `
-  -H "Content-Type: application/json" `
-  -d '{"registrationId":"spicehub","name":"Spice Hub","address":"MG Road, Bengaluru"}' | ConvertFrom-Json
-$restaurantId = $restaurant.restaurant._id
-
-# 4) Add a food item
-$foodBody = @{ registrationId = "spicehub"; name = "Paneer Pizza"; price = 250 } | ConvertTo-Json
-$food = curl.exe -s -X POST "$gateway/api/food" `
-  -H "Content-Type: application/json" `
-  -d $foodBody | ConvertFrom-Json
-$foodId = $food.food._id
-
-# 5) Place an order
-$orderBody = @{
-  restaurantId    = $restaurantId
-  items           = @(@{ foodId = $foodId; quantity = 2 })
-  deliveryAddress = "221B Baker Street, Bengaluru"
-} | ConvertTo-Json -Depth 5
-
-$order = curl.exe -s -X POST "$gateway/api/orders" `
-  -H "Content-Type: application/json" `
-  -H "Authorization: Bearer $customerToken" `
-  -d $orderBody | ConvertFrom-Json
-$orderId = $order.order.id
-
-# 6) Customer checks the order (status is PLACED)
-curl.exe -s "$gateway/api/orders/$orderId" -H "Authorization: Bearer $customerToken"
-
-# 7) Register and log in a delivery partner
-curl.exe -s -X POST "$gateway/api/delivery/auth/register" `
-  -H "Content-Type: application/json" `
-  -d '{"name":"Ravi","email":"ravi@example.com","password":"secret123"}'
-
-$partner = curl.exe -s -X POST "$gateway/api/delivery/auth/login" `
-  -H "Content-Type: application/json" `
-  -d '{"email":"ravi@example.com","password":"secret123"}' | ConvertFrom-Json
-$partnerToken = $partner.token
-
-# 8) Go online
-curl.exe -s -X PATCH "$gateway/api/delivery/partners/status" `
-  -H "Content-Type: application/json" `
-  -H "Authorization: Bearer $partnerToken" `
-  -d '{"isOnline":true}'
-
-# 9) Find the assignment created by the ORDER_PLACED event
-$available = curl.exe -s "$gateway/api/delivery/assignments/available" `
-  -H "Authorization: Bearer $partnerToken" | ConvertFrom-Json
-$assignmentId = $available.assignments[0]._id
-
-# 10) Accept -> pickup -> deliver
-curl.exe -s -X POST "$gateway/api/delivery/assignments/$assignmentId/accept" `
-  -H "Authorization: Bearer $partnerToken"
-
-curl.exe -s -X POST "$gateway/api/delivery/assignments/$assignmentId/pickup" `
-  -H "Authorization: Bearer $partnerToken"
-
-curl.exe -s -X POST "$gateway/api/delivery/assignments/$assignmentId/deliver" `
-  -H "Authorization: Bearer $partnerToken"
-
-# 11) Wait a moment for the event, then check the order again
-Start-Sleep -Seconds 2
-curl.exe -s "$gateway/api/orders/$orderId" -H "Authorization: Bearer $customerToken"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\e2e-smoke-test.ps1 `
+  -Gateway "http://localhost:4000" `
+  -RestaurantServiceUrl "http://localhost:5002"
 ```
 
-The last response should show `"status": "DELIVERED"`.
+The script:
 
-> If you already registered `kishan@example.com` or `spicehub`, reuse them
-> (login / skip creation) or change the email and registrationId.
+- registers a customer and logs in
+- creates a restaurant and a food item
+- places an order
+- registers/logs in a delivery partner and goes online
+- accepts, picks up, and delivers the assignment
+- waits for the order status to become `DELIVERED`
+- checks that the internal validation endpoint returns `401` without a valid
+  key
+
+Expected output ends with:
+
+```
+SUCCESS: order <id> reached DELIVERED
+SUCCESS: internal validation returned 401 without a valid key
+SMOKE TEST PASSED
+```
+
+The script uses `Invoke-RestMethod`, so it also works on Windows PowerShell 5.1
+(where `curl.exe` can mangle the quotes inside JSON arguments). It generates
+unique emails and registration IDs on every run, so you can run it repeatedly.
+See the [API reference](#8-api-reference) if you want to call the endpoints
+manually.
 
 ---
 
@@ -436,13 +386,23 @@ wait in the queue and are processed when it reconnects.
   CloudAMQP credentials and your database password before sharing this repo.
 - `.gitignore` files are included; never commit `.env` files.
 - `JWT_SECRET` must be a long random string in a real project.
-- Internal service endpoints (for example the order validation route) are not
-  protected. That is acceptable for learning, but production services should
-  use an internal API key or a private network.
+- The internal order-validation endpoint now requires the
+  `x-internal-api-key` header. `user-order-service` sends it automatically, and
+  `restaurant-service` rejects requests where the key is missing or wrong.
+- Restaurant and food creation endpoints are still unauthenticated. Treat this
+  project as a learning/demo deployment, not a real production system.
 
 ---
 
-## 12. Possible next steps
+## 12. Deploying to Render
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for a complete step-by-step guide to deploy
+this project on Render's free tier, using Neon (PostgreSQL), MongoDB Atlas, and
+CloudAMQP.
+
+---
+
+## 13. Possible next steps
 
 - Payment service and order cancellation
 - Partner location tracking and ETA

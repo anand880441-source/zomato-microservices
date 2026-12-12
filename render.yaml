@@ -18,6 +18,10 @@ services:
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /health
+    buildFilter:
+      paths:
+        - api-gateway/**
+        - render.yaml
     envVars:
       - fromGroup: zomato-common
       - key: USER_ORDER_SERVICE_URL
@@ -45,6 +49,10 @@ services:
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /health
+    buildFilter:
+      paths:
+        - services/user-order-service/**
+        - render.yaml
     envVars:
       - fromGroup: zomato-common
       - fromGroup: zomato-internal
@@ -74,6 +82,10 @@ services:
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /health
+    buildFilter:
+      paths:
+        - services/restaurant-service/**
+        - render.yaml
     envVars:
       - fromGroup: zomato-common
       - fromGroup: zomato-internal
@@ -96,6 +108,10 @@ services:
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /health
+    buildFilter:
+      paths:
+        - services/delivery-partner-service/**
+        - render.yaml
     envVars:
       - fromGroup: zomato-common
       - key: JWT_SECRET
