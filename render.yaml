@@ -1,0 +1,111 @@
+envVarGroups:
+  - name: zomato-common
+    envVars:
+      - key: NODE_VERSION
+        value: 22.20.0
+  - name: zomato-internal
+    envVars:
+      - key: INTERNAL_API_KEY
+        generateValue: true
+
+services:
+  - type: web
+    name: zomato-gateway
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: api-gateway
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: zomato-common
+      - key: USER_ORDER_SERVICE_URL
+        fromService:
+          type: web
+          name: zomato-user-order
+          envVarKey: USER_ORDER_SERVICE_URL
+      - key: RESTAURANT_SERVICE_URL
+        fromService:
+          type: web
+          name: zomato-restaurant
+          envVarKey: RESTAURANT_SERVICE_URL
+      - key: DELIVERY_PARTNER_SERVICE_URL
+        fromService:
+          type: web
+          name: zomato-delivery-partner
+          envVarKey: DELIVERY_PARTNER_SERVICE_URL
+
+  - type: web
+    name: zomato-user-order
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: services/user-order-service
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: zomato-common
+      - fromGroup: zomato-internal
+      - key: JWT_SECRET
+        generateValue: true
+      - key: USER_ORDER_SERVICE_URL
+        fromService:
+          type: web
+          name: zomato-user-order
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: RESTAURANT_SERVICE_URL
+        fromService:
+          type: web
+          name: zomato-restaurant
+          envVarKey: RESTAURANT_SERVICE_URL
+      - key: DATABASE_URL
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+
+  - type: web
+    name: zomato-restaurant
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: services/restaurant-service
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: zomato-common
+      - fromGroup: zomato-internal
+      - key: RESTAURANT_SERVICE_URL
+        fromService:
+          type: web
+          name: zomato-restaurant
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: MONGO_URI
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+
+  - type: web
+    name: zomato-delivery-partner
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: services/delivery-partner-service
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: zomato-common
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DELIVERY_PARTNER_SERVICE_URL
+        fromService:
+          type: web
+          name: zomato-delivery-partner
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: MONGO_URI
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
