@@ -6,10 +6,9 @@ dotenv.config();
 const isLocalHost = (url) =>
   !url || url.includes("localhost") || url.includes("127.0.0.1");
 
-const useSsl =
-  process.env.DB_SSL !== undefined
-    ? process.env.DB_SSL === "true"
-    : Boolean(process.env.DATABASE_URL) && !isLocalHost(process.env.DATABASE_URL);
+const useSsl = process.env.DB_SSL
+  ? process.env.DB_SSL === "true"
+  : Boolean(process.env.DATABASE_URL) && !isLocalHost(process.env.DATABASE_URL);
 
 const poolConfig = process.env.DATABASE_URL
   ? {
