@@ -28,17 +28,17 @@ services:
         fromService:
           type: web
           name: zomato-user-order
-          envVarKey: USER_ORDER_SERVICE_URL
+          envVarKey: RENDER_EXTERNAL_URL
       - key: RESTAURANT_SERVICE_URL
         fromService:
           type: web
           name: zomato-restaurant
-          envVarKey: RESTAURANT_SERVICE_URL
+          envVarKey: RENDER_EXTERNAL_URL
       - key: DELIVERY_PARTNER_SERVICE_URL
         fromService:
           type: web
           name: zomato-delivery-partner
-          envVarKey: DELIVERY_PARTNER_SERVICE_URL
+          envVarKey: RENDER_EXTERNAL_URL
 
   - type: web
     name: zomato-user-order
@@ -58,16 +58,11 @@ services:
       - fromGroup: zomato-internal
       - key: JWT_SECRET
         generateValue: true
-      - key: USER_ORDER_SERVICE_URL
-        fromService:
-          type: web
-          name: zomato-user-order
-          envVarKey: RENDER_EXTERNAL_URL
       - key: RESTAURANT_SERVICE_URL
         fromService:
           type: web
           name: zomato-restaurant
-          envVarKey: RESTAURANT_SERVICE_URL
+          envVarKey: RENDER_EXTERNAL_URL
       - key: DATABASE_URL
         sync: false
       - key: RABBITMQ_URL
@@ -89,11 +84,6 @@ services:
     envVars:
       - fromGroup: zomato-common
       - fromGroup: zomato-internal
-      - key: RESTAURANT_SERVICE_URL
-        fromService:
-          type: web
-          name: zomato-restaurant
-          envVarKey: RENDER_EXTERNAL_URL
       - key: MONGO_URI
         sync: false
       - key: RABBITMQ_URL
@@ -116,11 +106,6 @@ services:
       - fromGroup: zomato-common
       - key: JWT_SECRET
         generateValue: true
-      - key: DELIVERY_PARTNER_SERVICE_URL
-        fromService:
-          type: web
-          name: zomato-delivery-partner
-          envVarKey: RENDER_EXTERNAL_URL
       - key: MONGO_URI
         sync: false
       - key: RABBITMQ_URL
